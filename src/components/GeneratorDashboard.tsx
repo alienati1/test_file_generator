@@ -39,6 +39,7 @@ import {
   generateMockBusinessLicense, 
   generateMockResidentIdCard, 
   generateMockHKBR, 
+  generateMockHKCR,
   generateMockHomeReturnPermit,
   generateCitizenIdNumber,
   generateSocialCreditCode,
@@ -64,6 +65,7 @@ const DOC_EXPORT_PREFIX_MAP: Record<DocType, string> = {
   mainland_id_front: "MLF",
   mainland_id_back: "MLB",
   hk_business_registration: "BR",
+  hk_certificate_of_incorporation: "CR",
   hk_home_return_permit: "BHF",
   hk_home_return_permit_back: "BHB"
 };
@@ -88,6 +90,7 @@ function getDocumentExportFilename(docType: DocType, fields: any): string {
       entityName = fields?.name || "";
       break;
     case "hk_business_registration":
+    case "hk_certificate_of_incorporation":
       entityName = fields?.nameChinese || fields?.nameEnglish || "";
       break;
     case "hk_home_return_permit":
@@ -242,6 +245,9 @@ export default function GeneratorDashboard() {
       }
       case "hk_business_registration":
         mockData = generateMockHKBR();
+        break;
+      case "hk_certificate_of_incorporation":
+        mockData = generateMockHKCR();
         break;
       case "hk_home_return_permit":
       case "hk_home_return_permit_back":
@@ -807,6 +813,7 @@ export default function GeneratorDashboard() {
                       <option value="mainland_id_front">中国大陆居民身份证 (信息面)</option>
                       <option value="mainland_id_back">中国大陆居民身份证 (国徽面)</option>
                       <option value="hk_business_registration">香港企业商业登记证 (Hong Kong BR)</option>
+                      <option value="hk_certificate_of_incorporation">香港公司注册证明书 (Hong Kong CR)</option>
                       <option value="hk_home_return_permit">港澳居民来往内地通行证 (正面)</option>
                       <option value="hk_home_return_permit_back">港澳居民来往内地通行证 (背面)</option>
                     </select>
@@ -882,8 +889,12 @@ export default function GeneratorDashboard() {
                       else if (fieldKey === "validityStart") label = "有效期起";
                       else if (fieldKey === "validityEnd") label = "有效期止";
                       else if (fieldKey === "brNumber") label = "商业登记证号 (BR)";
+                      else if (fieldKey === "crNumber") label = "公司注册编号 (CR No.)";
                       else if (fieldKey === "nameEnglish") label = "英文名称";
                       else if (fieldKey === "nameChinese") label = "中文名称";
+                      else if (fieldKey === "companyType") label = "公司类型 (中文)";
+                      else if (fieldKey === "companyTypeEnglish") label = "公司类型 (英文)";
+                      else if (fieldKey === "incorporationDate") label = "成立日期 (YYYY-MM-DD)";
                       else if (fieldKey === "natureEnglish") label = "英文业务性质";
                       else if (fieldKey === "natureChinese") label = "中文业务性质";
                       else if (fieldKey === "statusEnglish") label = "英文法律地位";
@@ -902,7 +913,7 @@ export default function GeneratorDashboard() {
 
                       return (
                         <div key={fieldKey} className="space-y-1">
-                          <div className="flex justify-between items-center text-xs">
+                          <div className="flex justify-between items-center text-xs gap-2">
                             <label className="text-[10px] uppercase tracking-widest text-slate-400 font-bold">{label}</label>
                             {/* Random button for this particular code */}
                             {fieldKey === "name" && customDocType === "mainland_business_license" && (
@@ -928,12 +939,37 @@ export default function GeneratorDashboard() {
                                 随机高熵防重名称
                               </button>
                             )}
-                            {["uscc", "idNumber", "brNumber", "phone"].includes(fieldKey) && (
+                            {fieldKey === "companyType" && customDocType === "hk_certificate_of_incorporation" && (
+                              <div className="flex items-center gap-1">
+                                {[
+                                  { chi: "有限公司", eng: "a limited company." },
+                                  { chi: "擔保有限公司", eng: "a company limited by guarantee." },
+                                  { chi: "無限公司", eng: "an unlimited company." }
+                                ].map((preset) => (
+                                  <button
+                                    key={preset.chi}
+                                    type="button"
+                                    onClick={() =>
+                                      setCustomFields((prev: any) => ({
+                                        ...prev,
+                                        companyType: preset.chi,
+                                        companyTypeEnglish: preset.eng
+                                      }))
+                                    }
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-100"
+                                  >
+                                    {preset.chi}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            {["uscc", "idNumber", "brNumber", "crNumber", "phone"].includes(fieldKey) && (
                               <button
                                 onClick={() => {
                                   let rVal = "";
                                   if (fieldKey === "uscc") rVal = generateSocialCreditCode();
                                   else if (fieldKey === "idNumber") rVal = generateCitizenIdNumber();
+                                  else if (fieldKey === "crNumber") rVal = generateHKCRNumber();
                                   else if (fieldKey === "brNumber") {
                                     const dateParts = String(customFields.commencementDate || "").split("/");
                                     if (dateParts.length === 3 && dateParts[1].length === 2 && dateParts[2].length === 4) {
@@ -953,6 +989,13 @@ export default function GeneratorDashboard() {
                           {fieldKey === "businessScope" ? (
                             <textarea
                               rows={3}
+                              value={customFields[fieldKey] || ""}
+                              onChange={(e) => setCustomFields((prev: any) => ({ ...prev, [fieldKey]: e.target.value }))}
+                              className="w-full bg-slate-50 border border-slate-200 px-3 py-1.5 rounded text-xs font-mono text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500"
+                            />
+                          ) : fieldKey === "incorporationDate" ? (
+                            <input
+                              type="date"
                               value={customFields[fieldKey] || ""}
                               onChange={(e) => setCustomFields((prev: any) => ({ ...prev, [fieldKey]: e.target.value }))}
                               className="w-full bg-slate-50 border border-slate-200 px-3 py-1.5 rounded text-xs font-mono text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500"

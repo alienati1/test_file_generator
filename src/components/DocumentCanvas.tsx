@@ -8,7 +8,8 @@ import {
   BusinessLicenseFields, 
   ResidentIdCardFields, 
   HKBusinessRegistrationFields, 
-  HomeReturnPermitFields 
+  HomeReturnPermitFields,
+  HKCertificateOfIncorporationFields
 } from "../utils/generators";
 
 export type DocType = 
@@ -16,6 +17,7 @@ export type DocType =
   | "mainland_id_front"
   | "mainland_id_back"
   | "hk_business_registration"
+  | "hk_certificate_of_incorporation"
   | "hk_home_return_permit"
   | "hk_home_return_permit_back";
 
@@ -40,6 +42,8 @@ export const getCanvasDimensions = (type: DocType) => {
       return { width: 1200, height: 1600, aspect: "aspect-[3/4]" };
     case "hk_business_registration":
       return { width: 1200, height: 1200, aspect: "aspect-square" };
+    case "hk_certificate_of_incorporation":
+      return { width: 1200, height: 1697, aspect: "aspect-[210/297]" };
     case "mainland_id_front":
     case "mainland_id_back":
     case "hk_home_return_permit":
@@ -168,11 +172,13 @@ export default function DocumentCanvas({
     // Set base background color
     let bgColor = "#FFFFFF";
     if (style === "paper") {
-      bgColor = type === "mainland_business_license" ? "#FAF4EB" : "#F4EFEB";
+      bgColor = type === "mainland_business_license" ? "#FAF4EB" : type === "hk_certificate_of_incorporation" ? "#FCFAF6" : "#F4EFEB";
     } else if (type === "mainland_business_license") {
       bgColor = "#FDFCF7";
     } else if (type === "hk_business_registration") {
       bgColor = "#FCFAF2";
+    } else if (type === "hk_certificate_of_incorporation") {
+      bgColor = "#FFFFFF";
     } else if (type === "mainland_id_front" || type === "mainland_id_back" || type === "hk_home_return_permit" || type === "hk_home_return_permit_back") {
       bgColor = "#F0F5FA";
     }
@@ -205,6 +211,9 @@ export default function DocumentCanvas({
         break;
       case "hk_business_registration":
         drawHKBusinessRegistration(ctx, w, h, data, style);
+        break;
+      case "hk_certificate_of_incorporation":
+        drawHKCertificateOfIncorporation(ctx, w, h, data, style);
         break;
       case "hk_home_return_permit":
         drawHKHomeReturnPermit(ctx, w, h, data, style);
@@ -1074,6 +1083,321 @@ export default function DocumentCanvas({
     ctx.font = "bold 16px 'Courier New', monospace";
     ctx.fillStyle = "#1D4173"; // Realistic deep blue-teal printed ink color
     ctx.fillText(printedText, labelX, footerY + 68);
+  };
+
+  // 4B. DRAW HK CERTIFICATE OF INCORPORATION (CR)
+  const drawHKCertificateOfIncorporation = (
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    d: HKCertificateOfIncorporationFields,
+    style: BackgroundStyle
+  ) => {
+    // Clean white sheet background unless paper tint applied
+    ctx.fillStyle = style === "paper" ? "#FCFAF6" : "#FFFFFF";
+    ctx.fillRect(0, 0, w, h);
+
+    const leftX = 160;
+    const rightX = 1040;
+    const contentWidth = rightX - leftX;
+    const centerX = w / 2;
+    const serifChi = "'Noto Serif TC', 'PMingLiU', 'MingLiU', 'Songti TC', SimSun, serif";
+    const sansEng = "Arial, 'Helvetica Neue', Helvetica, sans-serif";
+
+    // Helper: draw evenly justified tokens across [x, x + width]
+    const drawJustifiedTokens = (tokens: string[], x: number, y: number, width: number) => {
+      if (tokens.length <= 1) {
+        ctx.textAlign = "left";
+        ctx.fillText(tokens[0] || "", x, y);
+        return;
+      }
+      const tokenWidths = tokens.map((t) => ctx.measureText(t).width);
+      const totalTokenW = tokenWidths.reduce((acc, val) => acc + val, 0);
+      const gap = Math.max(2, (width - totalTokenW) / (tokens.length - 1));
+      let cursorX = x;
+      ctx.textAlign = "left";
+      tokens.forEach((tok, idx) => {
+        ctx.fillText(tok, cursorX, y);
+        cursorX += tokenWidths[idx] + gap;
+      });
+    };
+
+    // Helper: format incorporationDate into Traditional Chinese & English
+    const parseCRDate = (raw?: string): { year: number; month: number; day: number } => {
+      const str = (raw || "").trim();
+      let m = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+      if (m) {
+        return { year: parseInt(m[1], 10), month: parseInt(m[2], 10), day: parseInt(m[3], 10) };
+      }
+      m = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+      if (m) {
+        return { year: parseInt(m[3], 10), month: parseInt(m[2], 10), day: parseInt(m[1], 10) };
+      }
+      const now = new Date();
+      return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+    };
+
+    const CHI_DIGITS = ["Ｏ", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    const toChiYear = (y: number) =>
+      String(y)
+        .split("")
+        .map((ch) => CHI_DIGITS[parseInt(ch, 10)] || ch)
+        .join(" ");
+
+    const toChiDayOrMonth = (n: number): string => {
+      if (n <= 10) return n === 10 ? "十" : CHI_DIGITS[n];
+      if (n < 20) return `十 ${CHI_DIGITS[n % 10]}`;
+      const tens = Math.floor(n / 10);
+      const ones = n % 10;
+      return ones === 0 ? `${CHI_DIGITS[tens]} 十` : `${CHI_DIGITS[tens]} 十 ${CHI_DIGITS[ones]}`;
+    };
+
+    const ENG_MONTHS = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+
+    const parsedDate = parseCRDate(d.incorporationDate);
+    const safeMonth = Math.min(12, Math.max(1, parsedDate.month));
+    const safeDay = Math.min(31, Math.max(1, parsedDate.day));
+    const chiDateStr = `${toChiYear(parsedDate.year)} 年 ${toChiDayOrMonth(safeMonth)} 月 ${toChiDayOrMonth(safeDay)} 日`;
+    const engDateStr = `${safeDay} ${ENG_MONTHS[safeMonth - 1]} ${parsedDate.year}`;
+
+    // 1. Top-Left Certificate Number (編號 / No.)
+    ctx.fillStyle = "#111111";
+    ctx.textAlign = "left";
+    ctx.font = `500 18px ${serifChi}`;
+    ctx.fillText("編號", leftX, 152);
+
+    ctx.textAlign = "center";
+    ctx.font = `500 22px ${serifChi}`;
+    ctx.fillText((d.crNumber || "").trim(), 292, 150);
+
+    ctx.strokeStyle = "#222222";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(216, 158);
+    ctx.lineTo(368, 158);
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.font = `italic bold 17px ${sansEng}`;
+    ctx.fillText("No.", leftX, 184);
+
+    // 2. Top-Center CR Emblem & Companies Registry Title
+    const badgeW = 142;
+    const badgeH = 88;
+    const badgeX = centerX - badgeW / 2;
+    const badgeY = 66;
+    ctx.save();
+    ctx.strokeStyle = "#E11D2E";
+    ctx.lineWidth = 7;
+    pathRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, 20);
+    ctx.stroke();
+
+    ctx.fillStyle = "#E11D2E";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `bold 58px ${sansEng}`;
+    ctx.fillText("CR", centerX, badgeY + badgeH / 2 + 3);
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#111111";
+    ctx.font = `500 21px ${serifChi}`;
+    ctx.fillText("公  司  註  冊  處", centerX, 188);
+    ctx.font = `500 17px ${sansEng}`;
+    ctx.fillText("COMPANIES REGISTRY", centerX, 220);
+
+    // 3. Main Document Title + *** Divider
+    ctx.fillStyle = "#111111";
+    ctx.font = `500 29px ${serifChi}`;
+    ctx.fillText("公  司  註  冊  證  明  書", centerX, 306);
+    ctx.font = `bold 27px ${sansEng}`;
+    ctx.fillText("CERTIFICATE OF INCORPORATION", centerX, 350);
+
+    ctx.strokeStyle = "#555555";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(290, 392);
+    ctx.lineTo(568, 392);
+    ctx.moveTo(632, 392);
+    ctx.lineTo(910, 392);
+    ctx.stroke();
+
+    ctx.fillStyle = "#222222";
+    ctx.font = `16px ${sansEng}`;
+    ctx.fillText("* * *", centerX, 397);
+
+    // 4. Certification Intro
+    ctx.fillStyle = "#111111";
+    ctx.font = `500 20px ${serifChi}`;
+    ctx.fillText("本  人  謹  此  證  明", centerX, 446);
+    ctx.font = `bold 20px ${sansEng}`;
+    ctx.fillText("I hereby certify that", centerX, 480);
+
+    // 5. Company English & Chinese Names (Centered, multi-line safe)
+    const drawCenteredWrappedLines = (text: string, yStart: number, lineHeight: number, isEnglish: boolean): number => {
+      const cleaned = (text || "").trim();
+      if (!cleaned) return 1;
+      const units = isEnglish ? cleaned.split(/\s+/) : cleaned.split("");
+      const joiner = isEnglish ? " " : "";
+      const lines: string[] = [];
+      let current = "";
+      for (const u of units) {
+        const candidate = current ? `${current}${joiner}${u}` : u;
+        if (ctx.measureText(candidate).width > contentWidth && current) {
+          lines.push(current);
+          current = u;
+        } else {
+          current = candidate;
+        }
+      }
+      if (current) lines.push(current);
+
+      ctx.textAlign = "center";
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, centerX, yStart + idx * lineHeight);
+      });
+      return lines.length;
+    };
+
+    ctx.fillStyle = "#222222";
+    ctx.font = `400 25px 'Microsoft YaHei', ${sansEng}`;
+    const engLines = drawCenteredWrappedLines(d.nameEnglish || "", 550, 34, true);
+
+    const chiNameY = 550 + engLines * 34 + 6;
+    ctx.font = `400 29px 'Microsoft JhengHei', 'Microsoft YaHei', ${serifChi}`;
+    const chiLines = drawCenteredWrappedLines(d.nameChinese || "", chiNameY, 38, false);
+
+    const bodyShiftY = Math.max(0, (engLines + chiLines - 2) * 32);
+
+    // 6. Bilingual Statutory Paragraph (Alternating Chinese / English lines)
+    const paraY = 696 + bodyShiftY;
+    ctx.fillStyle = "#111111";
+    ctx.font = `500 18px ${serifChi}`;
+    drawJustifiedTokens(
+      ["於", "本", "日", "根", "據", "香", "港", "法", "例", "第", "622", "章", "《", "公", "司", "條", "例", "》"],
+      leftX,
+      paraY,
+      contentWidth
+    );
+
+    ctx.textAlign = "left";
+    ctx.font = `bold 20px ${sansEng}`;
+    ctx.fillText("is this day incorporated in Hong Kong under the Companies Ordinance", leftX, paraY + 36);
+
+    ctx.font = `500 18px ${serifChi}`;
+    drawJustifiedTokens(
+      ["在", "香", "港", "成", "立", "為", "法", "團", "，", "此", "公", "司", "是", "一", "間"],
+      leftX,
+      paraY + 82,
+      contentWidth
+    );
+
+    ctx.textAlign = "left";
+    ctx.font = `bold 20px ${sansEng}`;
+    ctx.fillText("(Chapter 622 of the Laws of Hong Kong), and that this company is", leftX, paraY + 118);
+
+    // Company Type (Chinese + English)
+    const rawChiType = (d.companyType || "有限公司").trim().replace(/[。.]$/, "");
+    const spacedChiType = rawChiType.includes(" ")
+      ? `${rawChiType} 。`
+      : `${rawChiType.split("").join("  ")} 。`;
+    ctx.font = `500 18px ${serifChi}`;
+    ctx.fillText(spacedChiType, leftX, paraY + 164);
+
+    let rawEngType = (d.companyTypeEnglish || "").trim();
+    if (!rawEngType) {
+      if (rawChiType.includes("擔保") || rawChiType.includes("担保")) {
+        rawEngType = "a company limited by guarantee.";
+      } else if (rawChiType.includes("無限") || rawChiType.includes("无限")) {
+        rawEngType = "an unlimited company.";
+      } else {
+        rawEngType = "a limited company.";
+      }
+    }
+    if (!rawEngType.endsWith(".")) rawEngType += ".";
+    ctx.font = `bold 20px ${sansEng}`;
+    ctx.fillText(rawEngType, leftX, paraY + 200);
+
+    // 7. Issue Date
+    const issueY = paraY + 286;
+    ctx.font = `500 18px ${serifChi}`;
+    ctx.fillText(`本  證  明  書  於  ${chiDateStr}  發  出  。`, leftX, issueY);
+
+    ctx.font = `bold 19px ${sansEng}`;
+    const issuedPrefix = "Issued on   ";
+    ctx.fillText(issuedPrefix, leftX, issueY + 40);
+    const prefixW = ctx.measureText(issuedPrefix).width;
+    ctx.font = `500 19px ${sansEng}`;
+    ctx.fillText(`${engDateStr} .`, leftX + prefixW, issueY + 40);
+
+    // 8. Signature & Registrar Block (Right half)
+    const sigCenterX = 762;
+    const dotLineY = Math.min(1265, issueY + 195);
+
+    // Calligraphic ink signature curve matching authentic HK Registrar signature
+    ctx.save();
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const sigX = 650;
+    const sigY = dotLineY - 46;
+    ctx.beginPath();
+    ctx.moveTo(sigX + 18, sigY - 8);
+    ctx.bezierCurveTo(sigX - 10, sigY - 6, sigX - 8, sigY + 18, sigX + 24, sigY + 12);
+    ctx.bezierCurveTo(sigX + 44, sigY + 8, sigX + 54, sigY - 6, sigX + 58, sigY + 4);
+    ctx.bezierCurveTo(sigX + 62, sigY + 14, sigX + 76, sigY + 10, sigX + 86, sigY - 2);
+    ctx.bezierCurveTo(sigX + 94, sigY - 12, sigX + 98, sigY + 8, sigX + 114, sigY + 4);
+    ctx.bezierCurveTo(sigX + 128, sigY, sigX + 150, sigY + 8, sigX + 178, sigY + 14);
+    ctx.stroke();
+    // Signature underline flourish
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(sigX + 4, sigY + 16);
+    ctx.bezierCurveTo(sigX + 55, sigY + 6, sigX + 118, sigY + 8, sigX + 182, sigY + 20);
+    ctx.stroke();
+    ctx.restore();
+
+    // Dotted signature rule
+    ctx.save();
+    ctx.strokeStyle = "#222222";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(525, dotLineY);
+    ctx.lineTo(1000, dotLineY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Registrar text
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#111111";
+    ctx.font = `500 18px ${serifChi}`;
+    ctx.fillText("香港特別行政區公司註冊處處長鍾麗玲", sigCenterX, dotLineY + 28);
+    ctx.font = `500 19px ${sansEng}`;
+    ctx.fillText("Ms Ada L L CHUNG", sigCenterX, dotLineY + 58);
+    ctx.font = `italic bold 19px ${sansEng}`;
+    ctx.fillText("Registrar of Companies", sigCenterX, dotLineY + 88);
+    ctx.font = `italic bold 18px ${sansEng}`;
+    ctx.fillText("Hong Kong Special Administrative Region", sigCenterX, dotLineY + 116);
+
+    // 9. Bottom Legal Note (註 Note :) — No CamScanner watermark
+    const noteY = Math.max(dotLineY + 210, 1388);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#111111";
+    ctx.font = `italic 18px ${serifChi}`;
+    ctx.fillText("註 Note :", leftX, noteY);
+
+    ctx.font = `500 18px ${serifChi}`;
+    ctx.fillText("公司名稱獲公司註冊處註冊，並不表示獲授予該公司名稱或其任何部分的商標權或任何", leftX, noteY + 36);
+    ctx.fillText("其他知識產權。", leftX, noteY + 64);
+
+    ctx.font = `italic 17px ${sansEng}`;
+    ctx.fillText("Registration of a company name with the Companies Registry does not confer any trade mark rights", leftX, noteY + 98);
+    ctx.fillText("or any other intellectual property rights in respect of the company name or any part thereof.", leftX, noteY + 126);
   };
 
   // 5. DRAW HK HOME RETURN PERMIT

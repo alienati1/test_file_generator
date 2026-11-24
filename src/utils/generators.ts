@@ -1048,3 +1048,52 @@ export function generateMockHomeReturnPermit(): HomeReturnPermitFields {
     hkNameTraditional: person.traditional
   };
 }
+
+export interface HKCertificateOfIncorporationFields {
+  crNumber: string;
+  nameEnglish: string;
+  nameChinese: string;
+  companyType: string;
+  companyTypeEnglish: string;
+  incorporationDate: string; // YYYY-MM-DD
+}
+
+const toTitleCaseWords = (input: string): string =>
+  input
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+
+export function generateMockHKCR(): HKCertificateOfIncorporationFields {
+  const prefixIdx = getRandomInt(0, HK_COMPANY_PREFIX.length - 1);
+  const midIdx = getRandomInt(0, HK_COMPANY_MID.length - 1);
+  const prefixEng = toTitleCaseWords(HK_COMPANY_PREFIX[prefixIdx]);
+  const midEng = toTitleCaseWords(HK_COMPANY_MID[midIdx]);
+  const prefixChi = HK_CHINESE_COMPANY_PREFIX[prefixIdx] || getRandomItem(HK_CHINESE_COMPANY_PREFIX);
+  const midChi = HK_CHINESE_COMPANY_MID[midIdx] || getRandomItem(HK_CHINESE_COMPANY_MID);
+
+  const includeHK = getRandomInt(0, 1) === 1;
+  const engSuffix = getRandomItem(["Limited", "Co., Limited"]);
+  const nameEnglish = includeHK
+    ? `${prefixEng} ${midEng} HK ${engSuffix}`
+    : `${prefixEng} ${midEng} ${engSuffix}`;
+  const nameChinese = includeHK
+    ? `${prefixChi}${midChi}香港有限公司`
+    : `${prefixChi}${midChi}有限公司`;
+
+  const year = getRandomInt(2016, 2026);
+  const month = getRandomInt(1, 12);
+  const day = getRandomInt(1, 28);
+  const incorporationDate = `${year}-${padZero(month)}-${padZero(day)}`;
+
+  return {
+    crNumber: generateHKCRNumber(),
+    nameEnglish,
+    nameChinese,
+    companyType: "有限公司",
+    companyTypeEnglish: "a limited company.",
+    incorporationDate
+  };
+}
+
